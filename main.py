@@ -1,45 +1,47 @@
 #!/usr/bin/env python3
-"""One image: rain starts the second the laundry goes out.
-Stdlib-only PNG renderer (zlib/struct). Deterministic.
-Scene: sunny left / storm right, diagonal clothesline of bright fresh
-laundry, one huge first raindrop, owner staring up in realization.
+"""The Bucket-Cloud Emptied on the White Sheet.
+
+One image: rain starts the second the laundry goes out.
+Stdlib-only PNG renderer (zlib/struct/math). Deterministic, no PIL.
+Scene: a giant fresh white sheet fills the frame; a storm cloud shaped
+like a tipped bucket pours its whole load onto that sheet alone, the
+second the owner pins it up. The sun flees; the owner stares up.
 """
 import os, struct, zlib, math
 
 W, H = 1600, 1200
-SS = 2  # supersample factor for smooth edges
+SS = 2
 CW, CH = W * SS, H * SS
 
 def C(hexs):
     return tuple(int(hexs[i:i+2], 16) for i in (1, 3, 5))
 
-INK    = C("#17263F")
+INK    = C("#14243E")
 SKY_L  = C("#8ED8F2")
-SKY_R  = C("#3D5A80")
+SKY_R  = C("#2E4A6B")
 SUN    = C("#FFC93C")
-CLOUD  = C("#5B6B82")
-CLOUD2 = C("#46586E")
+CLOUD  = C("#54677F")
+CLOUD2 = C("#3D5069")
+BUCKET = C("#46586E")
+BUCKET2= C("#5B6B82")
 GRASS  = C("#58B368")
 GRASS2 = C("#3E9455")
-DROP   = C("#1E9BE0")
+DROP   = C("#1493DC")
 DROP_D = C("#0B6FA8")
+DROP_L = C("#7ED0F7")
 WHITE  = C("#FFFFFF")
+SHEET_SH = C("#DCE9F5")
 SKIN   = C("#F2B183")
 HAIR   = C("#2B2118")
 RED    = C("#EF476F")
 TEAL   = C("#06B6A4")
 YELLOW = C("#FFD166")
-ORANGE = C("#F4842C")
-PURPLE = C("#7B5EA7")
 PINK   = C("#FF9FB2")
+PURPLE = C("#7B5EA7")
 
 class Canvas:
     def __init__(self):
         self.px = bytearray(CW * CH * 3)
-    def set(self, x, y, col):
-        if 0 <= x < CW and 0 <= y < CH:
-            i = (y * CW + x) * 3
-            self.px[i:i+3] = bytes(col)
     def hline(self, x0, x1, y, col):
         if y < 0 or y >= CH:
             return
@@ -109,12 +111,10 @@ class Canvas:
         return out
 
 def shirt(cv, x, y, w, h, col, stripe=None):
-    """T-shirt hanging from line point (x,y) top-left of body."""
     s = w * 0.28
     pts = [(x + s, y), (x + w - s, y), (x + w, y + h * 0.30),
            (x + w - s * 0.7, y + h * 0.42), (x + w - s, y + h),
-           (x + s, y + h), (x + s * 0.7, y + h * 0.42),
-           (x, y + h * 0.30)]
+           (x + s, y + h), (x + s * 0.7, y + h * 0.42), (x, y + h * 0.30)]
     cv.poly(pts, col)
     cv.stroke_poly(pts, 9, INK)
     cv.arc(x + w / 2, y + 2, w * 0.16, h * 0.13, 15, 165, 8, INK)
@@ -127,25 +127,6 @@ def pants(cv, x, y, w, h, col):
     cv.poly(pts, col)
     cv.stroke_poly(pts, 9, INK)
     cv.line(x + 4, y + h * 0.16, x + w - 4, y + h * 0.16, 7, INK)
-
-def dress(cv, x, y, w, h, col):
-    pts = [(x + w * 0.24, y), (x + w * 0.76, y), (x + w * 0.66, y + h * 0.36),
-           (x + w, y + h), (x, y + h), (x + w * 0.34, y + h * 0.36)]
-    cv.poly(pts, col)
-    cv.stroke_poly(pts, 9, INK)
-    cv.arc(x + w / 2, y + 2, w * 0.17, h * 0.11, 15, 165, 8, INK)
-    cv.line(x + w * 0.33, y + h * 0.36, x + w * 0.67, y + h * 0.36, 14, ORANGE)
-    for fx, fy in [(0.38, 0.62), (0.60, 0.78), (0.50, 0.50)]:
-        cv.circle(x + w * fx, y + h * fy, 13, WHITE)
-        cv.circle(x + w * fx, y + h * fy, 6, ORANGE)
-
-def sheet(cv, x, y, w, h, col):
-    pts = [(x, y), (x + w, y), (x + w - 14, y + h), (x + w * 0.66, y + h - 26),
-           (x + w * 0.34, y + h), (x + 12, y + h - 22)]
-    cv.poly(pts, col)
-    cv.stroke_poly(pts, 9, INK)
-    cv.line(x + w * 0.34, y + 10, x + w * 0.34, y + h - 30, 6, C("#C9D6E4"))
-    cv.line(x + w * 0.66, y + 10, x + w * 0.66, y + h - 36, 6, C("#C9D6E4"))
 
 def sock(cv, x, y, col):
     pts = [(x, y), (x + 52, y), (x + 52, y + 86), (x + 92, y + 118),
@@ -160,137 +141,154 @@ def sparkle(cv, cx, cy, r, col=WHITE):
              (cx - r * 0.22, cy + r * 0.22), (cx - r, cy),
              (cx - r * 0.22, cy - r * 0.22)], col)
 
-def drop(cv, cx, cy, w, h):
-    """Huge teardrop: pointed top, round bottom."""
-    pts = []
-    for i in range(121):
-        t = i / 120 * 2 * math.pi
-        # teardrop param
-        x = math.sin(t) * (math.sin(t / 2) ** 3)
-        y = -math.cos(t)
-        pts.append((cx + x * w * 0.62, cy + y * h / 2))
-    cv.poly(pts, DROP)
-    cv.stroke_poly(pts[::3], 10, DROP_D)
-    cv.ellipse(cx - w * 0.18, cy + h * 0.16, w * 0.11, h * 0.17, WHITE)
-    cv.circle(cx + w * 0.16, cy + h * 0.30, w * 0.055, WHITE)
-
 def render():
     cv = Canvas()
-    # --- sky: sunny left, storm right, hard diagonal split ---
+    # sky: sunny left, storm right, hard diagonal split
     cv.rect(0, 0, W, H, SKY_L)
-    cv.poly([(880, 0), (W, 0), (W, 940), (640, 940)], SKY_R)
-    # sun, top-left, shocked
-    for a in range(0, 360, 30):
-        r0, r1 = 118, 158
-        cv.line(215 + r0 * math.cos(math.radians(a)), 205 + r0 * math.sin(math.radians(a)),
-                215 + r1 * math.cos(math.radians(a)), 205 + r1 * math.sin(math.radians(a)), 20, SUN)
-    cv.circle(215, 205, 112, SUN)
-    cv.arc(215, 205, 112, 112, 0, 360, 9, INK)
-    cv.circle(178, 185, 15, INK); cv.circle(252, 185, 15, INK)
-    cv.circle(183, 179, 5, WHITE); cv.circle(257, 179, 5, WHITE)
-    cv.ellipse(215, 248, 20, 26, INK)          # sun mouth: O
-    cv.line(152, 148, 196, 132, 11, INK)       # raised brows
-    cv.line(234, 132, 278, 148, 11, INK)
-    # storm cloud top-right, looming over the line
-    for cx, cy, r in [(1080, 150, 150), (1260, 105, 185), (1440, 150, 160),
-                       (1180, 205, 140), (1370, 210, 150)]:
+    cv.poly([(980, 0), (W, 0), (W, 1010), (680, 1010)], SKY_R)
+    # fleeing sun, top-left, motion lines behind it
+    for dy in (-55, 0, 55):
+        cv.line(28, 175 + dy, 105, 175 + dy, 14, WHITE)
+    for a in range(0, 360, 36):
+        r0, r1 = 92, 126
+        cv.line(235 + r0 * math.cos(math.radians(a)), 175 + r0 * math.sin(math.radians(a)),
+                235 + r1 * math.cos(math.radians(a)), 175 + r1 * math.sin(math.radians(a)), 17, SUN)
+    cv.circle(235, 175, 88, SUN)
+    cv.arc(235, 175, 88, 88, 0, 360, 9, INK)
+    cv.circle(208, 158, 12, INK); cv.circle(264, 158, 12, INK)
+    cv.ellipse(236, 205, 16, 21, INK)
+    cv.line(182, 122, 220, 108, 10, INK)
+    cv.line(252, 108, 290, 122, 10, INK)
+    # ground + first puddle
+    cv.rect(0, 1010, W, 190, GRASS)
+    cv.poly([(0, 1010), (W, 1010), (W, 1052), (0, 1078)], GRASS2)
+    cv.ellipse(1180, 1115, 300, 54, DROP)
+    cv.arc(1180, 1115, 195, 34, 0, 360, 8, WHITE)
+    cv.arc(1180, 1115, 105, 19, 0, 360, 7, WHITE)
+    # poles (right one leaning under the storm)
+    cv.line(105, 1080, 105, 375, 26, C("#8A5A33"))
+    cv.line(1505, 1080, 1465, 305, 26, C("#8A5A33"))
+    # side laundry: red shirt left, teal pants + sock right
+    shirt(cv, 140, 372, 215, 245, RED, stripe=WHITE)
+    pants(cv, 1265, 322, 175, 295, TEAL)
+    sock(cv, 1468, 312, PINK)
+    # THE giant white sheet, billowing, fills the centre
+    sheet_pts = [(430, 352), (800, 330), (1185, 318), (1252, 565),
+                 (1185, 862), (985, 918), (765, 868), (565, 918),
+                 (402, 842), (368, 565)]
+    cv.poly(sheet_pts, WHITE)
+    for fx in (560, 800, 1040):
+        cv.line(fx, 365, fx - 42, 610, 9, SHEET_SH)
+        cv.line(fx - 42, 610, fx - 18, 845, 9, SHEET_SH)
+    cv.stroke_poly(sheet_pts, 11, INK)
+    # freshness sparkles on the still-dry left half
+    for cx, cy, r in [(505, 470, 36), (640, 720, 30), (455, 760, 26), (250, 330, 28)]:
+        sparkle(cv, cx, cy, r, YELLOW)
+    # wet blotch spreading where the pour lands
+    cv.ellipse(925, 560, 205, 88, DROP_L)
+    cv.ellipse(925, 560, 138, 56, DROP)
+    cv.ellipse(868, 542, 44, 20, WHITE)
+    # drips off the sheet's bottom edge
+    for dx, dy in [(700, 905), (880, 935), (1060, 905)]:
+        cv.line(dx, dy - 40, dx, dy + 38, 13, DROP)
+        cv.circle(dx, dy + 52, 14, DROP)
+    # the pour: one thick column, bucket lip -> sheet, near-vertical
+    pour = [(1092, 278), (1218, 298), (1128, 430), (1032, 565),
+            (858, 540), (968, 408)]
+    cv.poly(pour, DROP)
+    cv.stroke_poly(pour, 9, DROP_D)
+    cv.line(1135, 300, 985, 545, 15, DROP_L)
+    cv.line(1185, 312, 1045, 548, 12, WHITE)
+    cv.line(1098, 320, 925, 528, 10, DROP_L)
+    # scalloped edges so the pour reads as water, not a board
+    for cx, cy, r in [(1062, 330, 26), (1012, 425, 28), (962, 505, 26),
+                      (1192, 360, 26), (1128, 462, 28), (1062, 540, 24),
+                      (1118, 282, 20), (1078, 300, 16)]:
+        cv.circle(cx, cy, r, DROP)
+    # splash crown on the sheet
+    for dx, dy, r in [(-135, -62, 19), (-82, -108, 23), (-12, -128, 19),
+                      (62, -116, 23), (128, -80, 19), (168, -30, 15), (-172, -12, 14)]:
+        cv.circle(925 + dx, 560 + dy, r, DROP)
+        cv.circle(925 + dx - r // 3, 560 + dy - r // 3, max(5, r // 3), WHITE)
+    cv.arc(925, 572, 190, 50, 180, 360, 12, WHITE)
+    # stray rain streaks, storm side only
+    for x, y in [(1330, 700), (1455, 640), (1520, 790), (1280, 850), (1470, 920)]:
+        cv.line(x, y, x - 30, y + 86, 14, DROP_L)
+    # bucket-cloud, tipped, top-right (bottom clears the clothesline)
+    for cx, cy, r in [(1068, 128, 92), (1512, 168, 102), (1435, 62, 88)]:
         cv.circle(cx, cy, r, CLOUD)
-    cv.rect(960, 150, 640, 130, CLOUD)
-    for cx, cy, r in [(1150, 235, 95), (1330, 250, 105), (1490, 230, 90)]:
-        cv.circle(cx, cy, r, CLOUD2)
-    # small rain streaks only under cloud (the storm arriving)
-    for x, y in [(1010, 420), (1120, 470), (1470, 430), (1540, 520), (990, 560)]:
-        cv.line(x, y, x - 26, y + 74, 13, DROP)
-    # ground
-    cv.rect(0, 940, W, 260, GRASS)
-    cv.poly([(0, 940), (W, 940), (W, 985), (0, 1010)], GRASS2)
-    # first puddle, bottom centre-right, ripples
-    cv.ellipse(900, 1095, 250, 52, DROP)
-    cv.ellipse(900, 1095, 250, 52, DROP)
-    cv.arc(900, 1095, 160, 32, 0, 360, 8, WHITE)
-    cv.arc(900, 1095, 90, 18, 0, 360, 7, WHITE)
-    # --- clothesline poles + diagonal line ---
-    cv.line(95, 1010, 95, 395, 26, C("#8A5A33"))
-    cv.line(1505, 1010, 1505, 300, 26, C("#8A5A33"))
-    cv.line(95, 410, 1505, 315, 10, INK)
-    def line_y(x):
-        return 410 + (315 - 410) * (x - 95) / (1505 - 95)
-    # laundry, big and bright, left = fresh & sparkling
-    shirt(cv, 150, line_y(240) + 6, 215, 250, RED, stripe=WHITE)
-    pants(cv, 405, line_y(490) + 6, 180, 300, TEAL)
-    dress(cv, 625, line_y(715) + 6, 200, 300, YELLOW)
-    sheet(cv, 860, line_y(955) + 6, 210, 265, WHITE)
-    shirt(cv, 1105, line_y(1185) + 6, 185, 225, ORANGE, stripe=INK)
-    sock(cv, 1330, line_y(1360) + 6, PINK)
-    sock(cv, 1435, line_y(1465) + 6, PURPLE)
-    # clothespins
-    for x in [215, 330, 435, 555, 680, 775, 895, 1040, 1145, 1255, 1352, 1457]:
-        cv.rect(x - 9, line_y(x) - 22, 18, 44, YELLOW)
-        cv.rect(x - 9, line_y(x) - 22, 18, 10, INK)
-    # freshness sparkles on the sunny side
-    for cx, cy, r in [(180, 330, 34), (390, 300, 28), (610, 345, 30), (520, 720, 26)]:
-        sparkle(cv, cx, cy, r)
-    # --- THE first drop: huge, falling onto the white sheet ---
-    drop(cv, 965, 205, 190, 300)
-    # splash crown where it is about to land / just landed on sheet top
-    for dx, dy in [(-88, -6), (-52, -30), (52, -30), (88, -6)]:
-        cv.circle(965 + dx, 372 + dy + 40, 12, DROP)
-    cv.ellipse(965, 392, 46, 13, DROP)   # wet spot where it lands
-    # --- owner, large foreground bottom-right, staring up ---
-    ox, oy = 1245, 800          # head centre
-    # body
-    cv.poly([(ox - 165, 1200), (ox - 140, 985), (ox - 60, 940), (ox + 90, 940),
-             (ox + 175, 1000), (ox + 195, 1200)], PURPLE)
-    cv.stroke_poly([(ox - 165, 1200), (ox - 140, 985), (ox - 60, 940),
-                    (ox + 90, 940), (ox + 175, 1000), (ox + 195, 1200)], 9, INK)
-    # raised arm pointing up at the drop
-    cv.line(ox - 120, 990, ox - 265, 800, 62, PURPLE)
-    cv.line(ox - 245, 825, ox - 300, 725, 46, SKIN)
-    cv.circle(ox - 305, 712, 34, SKIN)
-    cv.line(ox - 305, 700, ox - 318, 640, 20, SKIN)   # pointing finger
-    # arm holding empty basket
-    cv.line(ox + 150, 1010, ox + 255, 1085, 58, PURPLE)
-    cv.circle(ox + 262, 1092, 30, SKIN)
+    bucket_pts = [(1088, 44), (1468, 88), (1402, 302), (1138, 282)]
+    cv.poly(bucket_pts, BUCKET)
+    cv.poly([(1104, 122), (1452, 162), (1442, 212), (1114, 176)], BUCKET2)
+    cv.stroke_poly(bucket_pts, 11, INK)
+    # rim with water sloshing, handle arcing over it (inside frame)
+    cv.ellipse(1278, 64, 192, 42, CLOUD2)
+    cv.arc(1278, 64, 192, 42, 0, 360, 10, INK)
+    cv.ellipse(1278, 64, 156, 29, DROP)
+    cv.ellipse(1212, 57, 48, 11, DROP_L)
+    cv.arc(1278, 68, 178, 58, 180, 360, 14, INK)
+    # smug face, eyes down at the sheet
+    for ex in (1228, 1348):
+        cv.ellipse(ex, 222, 33, 40, WHITE)
+        cv.arc(ex, 222, 33, 40, 0, 360, 7, INK)
+        cv.circle(ex - 10, 241, 14, INK)
+        cv.circle(ex - 15, 235, 5, WHITE)
+    cv.line(1194, 170, 1262, 189, 13, INK)
+    cv.line(1382, 170, 1314, 189, 13, INK)
+    cv.arc(1288, 258, 48, 30, 15, 165, 11, INK)
+    # clothesline + clothespins over everything
+    cv.line(105, 392, 1468, 300, 10, INK)
+    for x in [205, 320, 470, 760, 1130, 1305, 1410, 1492]:
+        y = 392 + (300 - 392) * (x - 105) / (1468 - 105)
+        cv.rect(x - 10, y - 24, 20, 48, YELLOW)
+        cv.rect(x - 10, y - 24, 20, 11, INK)
+    # owner, large foreground bottom-left, staring up at the pour
+    ox, oy = 315, 845
+    body = [(ox - 175, 1200), (ox - 150, 1000), (ox - 65, 950),
+            (ox + 95, 950), (ox + 185, 1015), (ox + 205, 1200)]
+    cv.poly(body, PURPLE)
+    cv.stroke_poly(body, 9, INK)
+    # arm raised, still holding the last clothespin
+    cv.line(ox + 130, 1005, ox + 300, 800, 62, PURPLE)
+    cv.line(ox + 285, 822, ox + 355, 712, 46, SKIN)
+    cv.circle(ox + 362, 700, 34, SKIN)
+    cv.rect(ox + 352, 622, 20, 58, YELLOW)
+    cv.rect(ox + 352, 622, 20, 13, INK)
     # head
-    cv.circle(ox, oy, 175, SKIN)
-    cv.arc(ox, oy, 175, 175, 0, 360, 10, INK)
-    cv.circle(ox - 172, oy + 15, 34, SKIN)   # ears
-    cv.circle(ox + 172, oy + 15, 34, SKIN)
-    # hair cap (kept high so the raised brows stay visible)
-    cv.ellipse(ox, oy - 132, 168, 76, HAIR)
-    cv.ellipse(ox, oy - 92, 150, 58, SKIN)
-    cv.ellipse(ox - 105, oy - 138, 58, 46, HAIR)
-    cv.ellipse(ox + 92, oy - 148, 66, 50, HAIR)
-    cv.ellipse(ox - 8, oy - 158, 74, 44, HAIR)
-    # eyes wide, pupils UP toward the drop (up-left)
-    for ex in (ox - 68, ox + 68):
-        cv.ellipse(ex, oy - 18, 44, 54, WHITE)
-        cv.arc(ex, oy - 18, 44, 54, 0, 360, 8, INK)
-        cv.circle(ex - 13, oy - 48, 19, INK)
-        cv.circle(ex - 19, oy - 55, 6, WHITE)
-    # brows shot up, clear of the hairline
-    cv.arc(ox - 68, oy - 78, 48, 28, 195, 345, 14, HAIR)
-    cv.arc(ox + 68, oy - 78, 48, 28, 195, 345, 14, HAIR)
-    # nose + O mouth
-    cv.line(ox, oy + 28, ox - 12, oy + 62, 10, C("#D98A5B"))
-    cv.ellipse(ox, oy + 112, 34, 44, C("#7A2E2E"))
-    cv.arc(ox, oy + 112, 34, 44, 0, 360, 8, INK)
-    cv.ellipse(ox, oy + 132, 20, 16, PINK)
-    # cheek blush
-    cv.ellipse(ox - 118, oy + 72, 30, 18, PINK)
-    cv.ellipse(ox + 118, oy + 72, 30, 18, PINK)
-    # empty laundry basket, bottom-right corner
-    bx, by = 1318, 1048
-    cv.poly([(bx, by), (bx + 235, by), (bx + 205, by + 125), (bx + 30, by + 125)], C("#E8B04B"))
-    cv.stroke_poly([(bx, by), (bx + 235, by), (bx + 205, by + 125), (bx + 30, by + 125)], 9, INK)
-    cv.ellipse(bx + 117, by, 118, 26, C("#FFF3D6"))
-    cv.arc(bx + 117, by, 118, 26, 0, 360, 8, INK)
+    cv.circle(ox, oy, 172, SKIN)
+    cv.arc(ox, oy, 172, 172, 0, 360, 10, INK)
+    cv.circle(ox - 170, oy + 15, 33, SKIN)
+    cv.circle(ox + 170, oy + 15, 33, SKIN)
+    cv.ellipse(ox, oy - 130, 165, 74, HAIR)
+    cv.ellipse(ox, oy - 90, 147, 56, SKIN)
+    cv.ellipse(ox - 102, oy - 136, 57, 45, HAIR)
+    cv.ellipse(ox + 90, oy - 146, 65, 49, HAIR)
+    cv.ellipse(ox - 6, oy - 156, 72, 43, HAIR)
+    # eyes wide, pupils UP-RIGHT toward the bucket
+    for ex in (ox - 66, ox + 66):
+        cv.ellipse(ex, oy - 16, 43, 53, WHITE)
+        cv.arc(ex, oy - 16, 43, 53, 0, 360, 8, INK)
+        cv.circle(ex + 14, oy - 46, 19, INK)
+        cv.circle(ex + 8, oy - 53, 6, WHITE)
+    cv.arc(ox - 66, oy - 76, 47, 27, 195, 345, 14, HAIR)
+    cv.arc(ox + 66, oy - 76, 47, 27, 195, 345, 14, HAIR)
+    cv.line(ox, oy + 30, ox - 12, oy + 64, 10, C("#D98A5B"))
+    cv.ellipse(ox, oy + 114, 34, 44, C("#7A2E2E"))
+    cv.arc(ox, oy + 114, 34, 44, 0, 360, 8, INK)
+    cv.ellipse(ox, oy + 134, 20, 16, PINK)
+    cv.ellipse(ox - 116, oy + 74, 30, 18, PINK)
+    cv.ellipse(ox + 116, oy + 74, 30, 18, PINK)
+    # empty basket at his feet: the wash was JUST finished
+    bx, by = 545, 1062
+    basket = [(bx, by), (bx + 235, by), (bx + 205, by + 118), (bx + 30, by + 118)]
+    cv.poly(basket, C("#E8B04B"))
+    cv.stroke_poly(basket, 9, INK)
+    cv.ellipse(bx + 117, by, 118, 25, C("#FFF3D6"))
+    cv.arc(bx + 117, by, 118, 25, 0, 360, 8, INK)
     for i in range(1, 5):
         x = bx + i * 47
-        cv.line(x, by + 14, x - 6, by + 118, 8, C("#B97F26"))
-    cv.line(bx + 12, by + 62, bx + 222, by + 62, 8, C("#B97F26"))
-    cv.circle(bx + 18, by + 6, 30, SKIN)          # hand gripping the rim
-    cv.arc(bx + 18, by + 6, 30, 30, 0, 360, 7, INK)
+        cv.line(x, by + 14, x - 6, by + 112, 8, C("#B97F26"))
+    cv.line(bx + 12, by + 60, bx + 222, by + 60, 8, C("#B97F26"))
     return cv.downsample()
 
 def write_png(path, raw):
@@ -302,6 +300,7 @@ def write_png(path, raw):
            + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
            + chunk(b"IDAT", zlib.compress(scan, 9))
            + chunk(b"IEND", b""))
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with open(path, "wb") as f:
         f.write(png)
     return len(png)
@@ -309,17 +308,26 @@ def write_png(path, raw):
 def main():
     raw = render()
     here = os.path.dirname(os.path.abspath(__file__))
-    targets = [
+    targets = []
+    env_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
+    if env_dir:
+        targets.append(os.path.join(env_dir, "entry.png"))
+    targets += [
+        "/output/entry.png",
+        os.path.join(os.getcwd(), "output", "entry.png"),
         os.path.join(here, "entry.png"),
         os.path.join(os.getcwd(), "entry.png"),
         "/tmp/entry.png",
         os.path.expanduser("~/entry.png"),
     ]
-    written = []
+    written, seen = [], set()
     for t in targets:
+        key = os.path.abspath(t)
+        if key in seen:
+            continue
+        seen.add(key)
         try:
-            n = write_png(t, raw)
-            written.append((t, n))
+            written.append((t, write_png(t, raw)))
         except Exception as e:
             print(f"skip {t}: {e}")
     if not written:
