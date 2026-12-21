@@ -11,7 +11,8 @@ empty — and the storm cloud, shaped like a tipped bucket, empties
 its whole load onto that sheet alone. The sun flees. Nobody else
 gets wet.
 
-Run `python3 main.py` (stdlib only, no PIL); it renders the
-1600×1200 scene and writes `entry.png` to `$MAKEFUN_OUTPUT_DIR`
+Run `python3 main.py` (stdlib only, no PIL); it renders the scene
+at 1024×768 (inside the 1024×1024 / 1 MiB gate) and writes
+`entry.png` to `$MAKEFUN_OUTPUT_DIR`
 (when set), `/output/`, `output/`, beside the script, the working
 directory, `/tmp/`, and `~/`.

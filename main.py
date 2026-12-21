@@ -6,11 +6,17 @@ Stdlib-only PNG renderer (zlib/struct/math). Deterministic, no PIL.
 Scene: a giant fresh white sheet fills the frame; a storm cloud shaped
 like a tipped bucket pours its whole load onto that sheet alone, the
 second the owner pins it up. The sun flees; the owner stares up.
+Output is 1024x768 PNG (<1 MiB): inside the <=1024x1024 gate.
 """
 import os, struct, zlib, math
 
-W, H = 1600, 1200
+# Design space is 1600x1200; the OUTPUT is 1024x768 so the PNG passes
+# the competition gate (<=1024x1024 px, <=1 MiB). Rendering at SS=2
+# supersample then box-downsampling keeps edges clean at gate size.
+DW, DH = 1600, 1200
+W, H = 1024, 768
 SS = 2
+K = W * SS / DW          # design unit -> supersampled canvas pixel
 CW, CH = W * SS, H * SS
 
 def C(hexs):
@@ -52,10 +58,10 @@ class Canvas:
         i = (y * CW + x0) * 3
         self.px[i:i + len(row)] = row
     def rect(self, x, y, w, h, col):
-        for yy in range(int(y * SS), int((y + h) * SS)):
-            self.hline(x * SS, (x + w) * SS - 1, yy, col)
+        for yy in range(int(y * K), int((y + h) * K)):
+            self.hline(x * K, (x + w) * K - 1, yy, col)
     def poly(self, pts, col):
-        pts = [(x * SS, y * SS) for x, y in pts]
+        pts = [(x * K, y * K) for x, y in pts]
         ys = [p[1] for p in pts]
         for yy in range(max(0, int(min(ys))), min(CH - 1, int(max(ys)) + 1)):
             xs = []
@@ -68,7 +74,7 @@ class Canvas:
             for i in range(0, len(xs) - 1, 2):
                 self.hline(xs[i], xs[i + 1], yy, col)
     def ellipse(self, cx, cy, rx, ry, col):
-        cx, cy, rx, ry = cx * SS, cy * SS, rx * SS, ry * SS
+        cx, cy, rx, ry = cx * K, cy * K, rx * K, ry * K
         for yy in range(max(0, int(cy - ry)), min(CH - 1, int(cy + ry) + 1)):
             t = (yy - cy) / ry
             if abs(t) > 1:
@@ -78,7 +84,7 @@ class Canvas:
     def circle(self, cx, cy, r, col):
         self.ellipse(cx, cy, r, r, col)
     def line(self, x0, y0, x1, y1, width, col):
-        steps = max(2, int(math.hypot(x1 - x0, y1 - y0) * SS))
+        steps = max(2, int(math.hypot(x1 - x0, y1 - y0) * K))
         for i in range(steps + 1):
             t = i / steps
             self.circle(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, width / 2, col)
@@ -141,6 +147,13 @@ def sparkle(cv, cx, cy, r, col=WHITE):
              (cx - r * 0.22, cy + r * 0.22), (cx - r, cy),
              (cx - r * 0.22, cy - r * 0.22)], col)
 
+def teardrop(cv, cx, cy, r, col=DROP):
+    """One fat first raindrop: round belly, pointed top, white glint."""
+    cv.poly([(cx, cy - r * 1.9), (cx + r * 0.78, cy + r * 0.25),
+             (cx - r * 0.78, cy + r * 0.25)], col)
+    cv.circle(cx, cy + r * 0.28, r * 0.82, col)
+    cv.circle(cx - r * 0.30, cy + r * 0.05, max(4, r * 0.22), WHITE)
+
 def render():
     cv = Canvas()
     # sky: sunny left, storm right, hard diagonal split
@@ -172,6 +185,11 @@ def render():
     shirt(cv, 140, 372, 215, 245, RED, stripe=WHITE)
     pants(cv, 1265, 322, 175, 295, TEAL)
     sock(cv, 1468, 312, PINK)
+    # first-drop wet spots already blooming on the dry clothes
+    cv.ellipse(222, 492, 27, 20, C("#C22E52"))
+    cv.ellipse(288, 548, 18, 14, C("#C22E52"))
+    cv.ellipse(1318, 545, 24, 34, C("#04857A"))
+    cv.ellipse(1512, 420, 15, 21, C("#E57E97"))
     # THE giant white sheet, billowing, fills the centre
     sheet_pts = [(430, 352), (800, 330), (1185, 318), (1252, 565),
                  (1185, 862), (985, 918), (765, 868), (565, 918),
@@ -184,35 +202,57 @@ def render():
     # freshness sparkles on the still-dry left half
     for cx, cy, r in [(505, 470, 36), (640, 720, 30), (455, 760, 26), (250, 330, 28)]:
         sparkle(cv, cx, cy, r, YELLOW)
-    # wet blotch spreading where the pour lands
-    cv.ellipse(925, 560, 205, 88, DROP_L)
-    cv.ellipse(925, 560, 138, 56, DROP)
-    cv.ellipse(868, 542, 44, 20, WHITE)
+    # wet patch soaking DOWN the sheet where the pour lands: stacked
+    # overlapping blobs + runnels to the hem, not a horizontal puddle
+    for cx, cy, rx, ry in [(925, 545, 205, 82), (905, 625, 165, 78),
+                           (935, 705, 128, 72), (915, 785, 92, 62),
+                           (930, 850, 58, 46)]:
+        cv.ellipse(cx, cy, rx, ry, DROP_L)
+    for cx, cy, rx, ry in [(925, 548, 138, 54), (912, 622, 102, 52),
+                           (928, 700, 72, 46), (918, 772, 46, 38)]:
+        cv.ellipse(cx, cy, rx, ry, DROP)
+    for sx, ln in [(845, 210), (925, 285), (1005, 235)]:
+        cv.ellipse(sx - 7, 600 + ln / 2, 15, ln / 2, DROP)
+        cv.ellipse(sx - 26, 640 + ln / 3, 6, ln / 3, DROP_L)
+    cv.ellipse(862, 528, 46, 19, WHITE)
     # drips off the sheet's bottom edge
     for dx, dy in [(700, 905), (880, 935), (1060, 905)]:
         cv.line(dx, dy - 40, dx, dy + 38, 13, DROP)
         cv.circle(dx, dy + 52, 14, DROP)
-    # the pour: one thick column, bucket lip -> sheet, near-vertical
-    pour = [(1092, 278), (1218, 298), (1128, 430), (1032, 565),
-            (858, 540), (968, 408)]
+    # the pour: a near-vertical waterfall, narrow at the bucket lip,
+    # widening as it falls, wavy scalloped edges (never a flat board)
+    pour = [(1086, 272), (1216, 292), (1168, 392), (1096, 492),
+            (1042, 572), (812, 552), (884, 448), (972, 348)]
     cv.poly(pour, DROP)
-    cv.stroke_poly(pour, 9, DROP_D)
-    cv.line(1135, 300, 985, 545, 15, DROP_L)
-    cv.line(1185, 312, 1045, 548, 12, WHITE)
-    cv.line(1098, 320, 925, 528, 10, DROP_L)
-    # scalloped edges so the pour reads as water, not a board
-    for cx, cy, r in [(1062, 330, 26), (1012, 425, 28), (962, 505, 26),
-                      (1192, 360, 26), (1128, 462, 28), (1062, 540, 24),
-                      (1118, 282, 20), (1078, 300, 16)]:
+    for cx, cy, r in [(1036, 308, 30), (968, 372, 34), (910, 452, 36),
+                      (852, 528, 34), (1196, 330, 30), (1136, 430, 34),
+                      (1072, 528, 32), (1122, 278, 24), (1178, 288, 20)]:
         cv.circle(cx, cy, r, DROP)
-    # splash crown on the sheet
-    for dx, dy, r in [(-135, -62, 19), (-82, -108, 23), (-12, -128, 19),
-                      (62, -116, 23), (128, -80, 19), (168, -30, 15), (-172, -12, 14)]:
-        cv.circle(925 + dx, 560 + dy, r, DROP)
-        cv.circle(925 + dx - r // 3, 560 + dy - r // 3, max(5, r // 3), WHITE)
-    cv.arc(925, 572, 190, 50, 180, 360, 12, WHITE)
-    # stray rain streaks, storm side only
-    for x, y in [(1330, 700), (1455, 640), (1520, 790), (1280, 850), (1470, 920)]:
+    # falling-water streaks: short broken dashes, never solid rods
+    for x0, y0, x1, y1, wd, col in [
+            (1128, 306, 1096, 372, 15, DROP_L), (1068, 402, 1036, 468, 15, DROP_L),
+            (1012, 492, 988, 544, 13, DROP_L), (1172, 322, 1144, 384, 11, WHITE),
+            (1112, 416, 1084, 478, 11, WHITE), (1076, 322, 1046, 386, 10, DROP_L),
+            (1008, 420, 978, 482, 10, WHITE), (1148, 356, 1122, 412, 8, DROP_D),
+            (1096, 452, 1072, 508, 8, DROP_D)]:
+        cv.line(x0, y0, x1, y1, wd, col)
+    # droplets breaking off the column mid-fall
+    for cx, cy, r in [(936, 318, 17), (868, 420, 20), (812, 500, 16),
+                      (1218, 408, 18), (1164, 500, 15), (760, 580, 14),
+                      (1128, 592, 15)]:
+        teardrop(cv, cx, cy, r)
+    # splash crown where the column hits the sheet: small flying drops
+    for dx, dy, r in [(-168, -30, 15), (-118, -78, 18), (-44, -104, 16),
+                      (44, -98, 18), (122, -66, 16), (182, -22, 13),
+                      (-208, 18, 12), (214, 30, 11)]:
+        teardrop(cv, 925 + dx, 560 + dy, r)
+    # the very first fat drops, already falling on the SUNNY side too
+    for cx, cy, r in [(452, 208, 26), (618, 150, 20), (700, 262, 17),
+                      (352, 300, 15)]:
+        teardrop(cv, cx, cy, r)
+    # rain streaks thickening on the storm side
+    for x, y in [(1330, 700), (1455, 640), (1520, 790), (1280, 850),
+                 (1470, 920), (1388, 800), (1548, 660), (1312, 952)]:
         cv.line(x, y, x - 30, y + 86, 14, DROP_L)
     # bucket-cloud, tipped, top-right (bottom clears the clothesline)
     for cx, cy, r in [(1068, 128, 92), (1512, 168, 102), (1435, 62, 88)]:
@@ -221,6 +261,11 @@ def render():
     cv.poly(bucket_pts, BUCKET)
     cv.poly([(1104, 122), (1452, 162), (1442, 212), (1114, 176)], BUCKET2)
     cv.stroke_poly(bucket_pts, 11, INK)
+    # spout lip at the lower-left corner: the pour exits HERE
+    spout = [(1092, 238), (1178, 252), (1216, 296), (1086, 276)]
+    cv.poly(spout, CLOUD2)
+    cv.stroke_poly(spout, 9, INK)
+    cv.ellipse(1150, 276, 62, 17, DROP)
     # rim with water sloshing, handle arcing over it (inside frame)
     cv.ellipse(1278, 64, 192, 42, CLOUD2)
     cv.arc(1278, 64, 192, 42, 0, 360, 10, INK)
@@ -278,6 +323,8 @@ def render():
     cv.ellipse(ox, oy + 134, 20, 16, PINK)
     cv.ellipse(ox - 116, oy + 74, 30, 18, PINK)
     cv.ellipse(ox + 116, oy + 74, 30, 18, PINK)
+    # one first drop has already landed square on his forehead
+    teardrop(cv, ox + 128, oy - 96, 21)
     # empty basket at his feet: the wash was JUST finished
     bx, by = 545, 1062
     basket = [(bx, by), (bx + 235, by), (bx + 205, by + 118), (bx + 30, by + 118)]
